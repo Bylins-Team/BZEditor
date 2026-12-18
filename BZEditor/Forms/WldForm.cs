@@ -65,6 +65,10 @@ namespace BZEditor
         private readonly ColorDialog colorDlg = new ColorDialog();
         private readonly Configuration zoneConfig;
         private Configuration config;
+
+        // Issue #14: list colour for mobs that have a breath attack or multiple attacks.
+        // Default is a soft violet; the real value comes from the config so it is adjustable.
+        private Color mobBreathColor = Color.FromArgb(210, 170, 255);
         private string exitDir = "";
 
         private readonly ArrayList history = new ArrayList(10);
@@ -135,6 +139,10 @@ namespace BZEditor
                                                            @"Configurations\" + ZoneDm.Zone.Number + "Config.xml"))
                           : new Configuration(Path.Combine(Application.StartupPath, @"Configurations\CommonConfig.xml"));
             config.Open();
+            // Breath/multi-attack highlight colour; write it back so the key is present
+            // in the config file for anyone who wants to change it.
+            mobBreathColor = config.Read("MobBreathHighlightColor", mobBreathColor);
+            config.Write("MobBreathHighlightColor", mobBreathColor);
         }
 
         public void ReloadSettings(bool commonSettings)
@@ -7176,6 +7184,38 @@ namespace BZEditor
 
         #region Refresh
 
+        // Action-flag bits 60-64 are the breath attacks (fire/gas/frost/acid/lighting) and
+        // bit 67 is kAreaAttack (multiple attacks) -- see EngineDictionaries.ActionFlags.
+        private static readonly int[] BreathAndMultiattackBits = { 60, 61, 62, 63, 64, 67 };
+
+        private static bool MobHasBreathOrMultiattack(Mob mob)
+        {
+            foreach (int bit in EngineCodec.DecodeAsciiFlags(mob.Flags))
+                if (Array.IndexOf(BreathAndMultiattackBits, bit) >= 0)
+                    return true;
+            return false;
+        }
+
+        /// <summary>Background colour for a mob row in the main list (shared by refresh and recolour).</summary>
+        private void ColorizeMobItem(ListViewItem lvi, Mob mob)
+        {
+            // Issue #14: mobs with a breath or multi-attack stand out in their own colour.
+            if (MobHasBreathOrMultiattack(mob))
+                lvi.BackColor = mobBreathColor;
+            else if (mob.Flags.Contains("f0") ||
+                     mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
+                     mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
+                     mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
+                     mob.Flags.Contains("g1"))
+                lvi.BackColor = Color.FromArgb(255, 115, 115);
+            else if (mob.SpecialBitvector.Contains("y0"))
+                lvi.BackColor = Color.FromArgb(115, 255, 115);
+            else if (mob.SpecialBitvector.Contains("i3"))
+                lvi.BackColor = Color.FromArgb(115, 115, 255);
+            else if (mob.TriggersList.Count > 0)
+                lvi.BackColor = Color.FromArgb(255, 250, 115);
+        }
+
         public void RefreshMobsList()
         {
             lvMainList.BeginUpdate();
@@ -7187,18 +7227,7 @@ namespace BZEditor
                 if (mob.Modifyed)
                     lvi.ImageIndex = 47;
 
-                if (mob.Flags.Contains("f0") ||
-                    mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
-                    mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
-                    mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
-                    mob.Flags.Contains("g1"))
-                    lvi.BackColor = Color.FromArgb(255, 115, 115);
-                else if (mob.SpecialBitvector.Contains("y0"))
-                    lvi.BackColor = Color.FromArgb(115, 255, 115);
-                else if (mob.SpecialBitvector.Contains("i3"))
-                    lvi.BackColor = Color.FromArgb(115, 115, 255);
-                else if (mob.TriggersList.Count > 0)
-                    lvi.BackColor = Color.FromArgb(255, 250, 115);
+                ColorizeMobItem(lvi, mob);
 
                 if (tboxMainListFilter.Text.Length > 0)
                 {
@@ -7221,18 +7250,7 @@ namespace BZEditor
                 int vNum = int.Parse(lvi.Tag.ToString());
                 Mob mob = ZoneDm.Mobs[vNum, 0];
                 if (mob == null) continue;
-                if (mob.Flags.Contains("f0") ||
-                    mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
-                    mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
-                    mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
-                    mob.Flags.Contains("g1"))
-                    lvi.BackColor = Color.FromArgb(255, 115, 115);
-                else if (mob.SpecialBitvector.Contains("y0"))
-                    lvi.BackColor = Color.FromArgb(115, 255, 115);
-                else if (mob.SpecialBitvector.Contains("i3"))
-                    lvi.BackColor = Color.FromArgb(115, 115, 255);
-                else if (mob.TriggersList.Count > 0)
-                    lvi.BackColor = Color.FromArgb(255, 250, 115);
+                ColorizeMobItem(lvi, mob);
             }
             lvMainList.EndUpdate();
         }
