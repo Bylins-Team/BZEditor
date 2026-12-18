@@ -729,6 +729,12 @@ namespace BZEditor
             BindComboBox(cboxMobStartPosition, BasesDm.Position);
             BindComboBox(cboxMobDefPosition, BasesDm.Position);
             BindComboBox(cboxMobClass, BasesDm.MobClass);
+            // The NPC class range collapsed to a single value (kNpcLast == kNpcBase, #4248):
+            // the engine ignores mob_class and always loads kNpcBase. The field is still read
+            // and written for round-trip fidelity with older zones, but editing it has no effect.
+            toolTip.SetToolTip(cboxMobClass,
+                "Класс NPC устарел: движок игнорирует это поле и всегда использует kNpcBase (#4248).\r\n" +
+                "Значение сохраняется только для совместимости со старыми зонами.");
             BindComboBox(cboxMobRace, BasesDm.MobType);
 
             elvMobIngredients.MySortBrush = SystemBrushes.ControlLight;
