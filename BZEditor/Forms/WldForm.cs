@@ -7281,15 +7281,63 @@ namespace BZEditor
                     new ListViewItem(new[] { skill.Percent.ToString(), BasesDm.GetSkillNameByNum(skill.VNum) }) { Tag = skill.VNum };
                 lvMobSkills.Items.Add(lvi);
             }
+            // Issue #16: group the available skills by category (combat/weapon/peaceful/craft)
+            // the same way char skills are grouped, so the long list is easier to scan.
+            SetupMobSkillGroups(lvAvailMobSkills);
             foreach (DataRow dr in BasesDm.MobSkills.Rows)
             {
                 MobSkill skill = mob.Skills.Get(Convert.ToInt32(dr["val"]));
                 if (skill != null) continue;
-                ListViewItem lvi = new ListViewItem { Text = dr["desc"].ToString(), Tag = dr["val"].ToString() };
+                string name = dr["desc"].ToString();
+                ListViewItem lvi = new ListViewItem { Text = name, Tag = dr["val"].ToString() };
+                lvi.Group = EnsureListGroup(lvAvailMobSkills, MobSkillCategory(name));
                 lvAvailMobSkills.Items.Add(lvi);
             }
             lvMobSkills.EndUpdate();
             lvAvailMobSkills.EndUpdate();
+        }
+
+        // Skill name -> category ("Боевые"/"Оружейные"/"Мирные"/"Крафт"), taken from the
+        // grouped char-skills reference table; skills not listed there fall into "Прочее".
+        private Dictionary<string, string> _skillCategoryByName;
+
+        private string MobSkillCategory(string skillName)
+        {
+            if (_skillCategoryByName == null)
+            {
+                _skillCategoryByName = new Dictionary<string, string>();
+                foreach (DataRow dr in BasesDm.CharSkills.Rows)
+                {
+                    string name = dr["desc"].ToString();
+                    if (!_skillCategoryByName.ContainsKey(name))
+                        _skillCategoryByName[name] = dr["group"].ToString();
+                }
+            }
+            string cat;
+            return _skillCategoryByName.TryGetValue(skillName, out cat) ? cat : "Прочее";
+        }
+
+        /// <summary>Clears the list's groups and re-adds the skill categories in a stable order.</summary>
+        private void SetupMobSkillGroups(ListView lv)
+        {
+            lv.Groups.Clear();
+            var seen = new HashSet<string>();
+            foreach (DataRow dr in BasesDm.CharSkills.Rows)
+            {
+                string g = dr["group"].ToString();
+                if (seen.Add(g))
+                    lv.Groups.Add(new ListViewGroup(g, g));
+            }
+        }
+
+        /// <summary>Returns the list's group with this name, creating it (e.g. "Прочее") if absent.</summary>
+        private static ListViewGroup EnsureListGroup(ListView lv, string name)
+        {
+            foreach (ListViewGroup g in lv.Groups)
+                if (g.Name == name) return g;
+            var ng = new ListViewGroup(name, name);
+            lv.Groups.Add(ng);
+            return ng;
         }
 
         public void RefreshMobSpellsList(Mob mob)
