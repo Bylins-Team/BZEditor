@@ -7354,11 +7354,15 @@ namespace BZEditor
             if (lvMobAvailSpells.Items.Count == 0)
             {
                 lvMobAvailSpells.BeginUpdate();
+                // Issue #15: group the available mob spells by magic school (taken from the
+                // grouped spell reference table) so the long list is easier to scan.
+                lvMobAvailSpells.Groups.Clear();
                 foreach (DataRow dr in BasesDm.MobSpells.Rows)
                 {
                     /*MobSpell spell = mob.Spells.Get(Convert.ToInt32(dr["val"]));
                     if (spell != null) continue;*/
                     ListViewItem lvi = new ListViewItem { Text = dr["desc"].ToString(), Tag = dr["val"].ToString() };
+                    lvi.Group = EnsureListGroup(lvMobAvailSpells, dr["group"].ToString());
                     lvMobAvailSpells.Items.Add(lvi);
                 }
                 lvMobAvailSpells.EndUpdate();
@@ -7367,7 +7371,29 @@ namespace BZEditor
 
         public void RefreshMobFeatsList(Mob mob)
         {
+            // Issue #17: show the engine's feat descriptions as hover tooltips.
+            tplMobFeats.SetTooltips(GetFeatDescriptions());
             tplMobFeats.SetData(mob.Feats, BasesDm.MobFeatures);
+        }
+
+        // Feat id -> engine help description (issue #17), loaded once from the
+        // feat-descriptions reference table; paragraph breaks are stored as the two
+        // characters "\n" in the .bb file and restored to real line breaks here.
+        private Dictionary<string, string> _featDescriptions;
+
+        private Dictionary<string, string> GetFeatDescriptions()
+        {
+            if (_featDescriptions == null)
+            {
+                _featDescriptions = new Dictionary<string, string>();
+                foreach (DataRow dr in BasesDm.FeatDescriptions.Rows)
+                {
+                    string id = dr["val"].ToString();
+                    if (!_featDescriptions.ContainsKey(id))
+                        _featDescriptions[id] = dr["desc"].ToString().Replace("\\n", "\r\n");
+                }
+            }
+            return _featDescriptions;
         }
 
         public void RefreshMobRolesList(Mob mob)
