@@ -631,9 +631,20 @@ namespace DataUtils.YamlMappers
             { "kArenaSend", 38 },
             { "kNoBattle", 39 },
             { "kAlwaysLit", 41 },
-            { "kMoMapper", 42 },
+            // Engine renamed kMoMapper -> kNoMapper (mud#4349); kMoMapper stays readable
+            // via LegacyRoomFlags for worlds saved before the rename.
+            { "kNoMapper", 42 },
             { "kNoItem", 60 },
             { "kDominationArena", 61 },
+        };
+
+        /// <summary>
+        /// Room flag names accepted on load and never written: kMoMapper is the pre-mud#4349
+        /// name for bit 42, now called kNoMapper.
+        /// </summary>
+        public static readonly Dictionary<string, int> LegacyRoomFlags = new Dictionary<string, int>
+        {
+            { "kMoMapper", 42 },
         };
 
         /// <summary>

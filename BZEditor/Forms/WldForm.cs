@@ -65,6 +65,10 @@ namespace BZEditor
         private readonly ColorDialog colorDlg = new ColorDialog();
         private readonly Configuration zoneConfig;
         private Configuration config;
+
+        // Issue #14: list colour for mobs that have a breath attack or multiple attacks.
+        // Default is a soft violet; the real value comes from the config so it is adjustable.
+        private Color mobBreathColor = Color.FromArgb(210, 170, 255);
         private string exitDir = "";
 
         private readonly ArrayList history = new ArrayList(10);
@@ -135,6 +139,10 @@ namespace BZEditor
                                                            @"Configurations\" + ZoneDm.Zone.Number + "Config.xml"))
                           : new Configuration(Path.Combine(Application.StartupPath, @"Configurations\CommonConfig.xml"));
             config.Open();
+            // Breath/multi-attack highlight colour; write it back so the key is present
+            // in the config file for anyone who wants to change it.
+            mobBreathColor = config.Read("MobBreathHighlightColor", mobBreathColor);
+            config.Write("MobBreathHighlightColor", mobBreathColor);
         }
 
         public void ReloadSettings(bool commonSettings)
@@ -729,6 +737,12 @@ namespace BZEditor
             BindComboBox(cboxMobStartPosition, BasesDm.Position);
             BindComboBox(cboxMobDefPosition, BasesDm.Position);
             BindComboBox(cboxMobClass, BasesDm.MobClass);
+            // The NPC class range collapsed to a single value (kNpcLast == kNpcBase, #4248):
+            // the engine ignores mob_class and always loads kNpcBase. The field is still read
+            // and written for round-trip fidelity with older zones, but editing it has no effect.
+            toolTip.SetToolTip(cboxMobClass,
+                "Класс NPC устарел: движок игнорирует это поле и всегда использует kNpcBase (#4248).\r\n" +
+                "Значение сохраняется только для совместимости со старыми зонами.");
             BindComboBox(cboxMobRace, BasesDm.MobType);
 
             elvMobIngredients.MySortBrush = SystemBrushes.ControlLight;
@@ -7170,6 +7184,38 @@ namespace BZEditor
 
         #region Refresh
 
+        // Action-flag bits 60-64 are the breath attacks (fire/gas/frost/acid/lighting) and
+        // bit 67 is kAreaAttack (multiple attacks) -- see EngineDictionaries.ActionFlags.
+        private static readonly int[] BreathAndMultiattackBits = { 60, 61, 62, 63, 64, 67 };
+
+        private static bool MobHasBreathOrMultiattack(Mob mob)
+        {
+            foreach (int bit in EngineCodec.DecodeAsciiFlags(mob.Flags))
+                if (Array.IndexOf(BreathAndMultiattackBits, bit) >= 0)
+                    return true;
+            return false;
+        }
+
+        /// <summary>Background colour for a mob row in the main list (shared by refresh and recolour).</summary>
+        private void ColorizeMobItem(ListViewItem lvi, Mob mob)
+        {
+            // Issue #14: mobs with a breath or multi-attack stand out in their own colour.
+            if (MobHasBreathOrMultiattack(mob))
+                lvi.BackColor = mobBreathColor;
+            else if (mob.Flags.Contains("f0") ||
+                     mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
+                     mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
+                     mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
+                     mob.Flags.Contains("g1"))
+                lvi.BackColor = Color.FromArgb(255, 115, 115);
+            else if (mob.SpecialBitvector.Contains("y0"))
+                lvi.BackColor = Color.FromArgb(115, 255, 115);
+            else if (mob.SpecialBitvector.Contains("i3"))
+                lvi.BackColor = Color.FromArgb(115, 115, 255);
+            else if (mob.TriggersList.Count > 0)
+                lvi.BackColor = Color.FromArgb(255, 250, 115);
+        }
+
         public void RefreshMobsList()
         {
             lvMainList.BeginUpdate();
@@ -7181,18 +7227,7 @@ namespace BZEditor
                 if (mob.Modifyed)
                     lvi.ImageIndex = 47;
 
-                if (mob.Flags.Contains("f0") ||
-                    mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
-                    mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
-                    mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
-                    mob.Flags.Contains("g1"))
-                    lvi.BackColor = Color.FromArgb(255, 115, 115);
-                else if (mob.SpecialBitvector.Contains("y0"))
-                    lvi.BackColor = Color.FromArgb(115, 255, 115);
-                else if (mob.SpecialBitvector.Contains("i3"))
-                    lvi.BackColor = Color.FromArgb(115, 115, 255);
-                else if (mob.TriggersList.Count > 0)
-                    lvi.BackColor = Color.FromArgb(255, 250, 115);
+                ColorizeMobItem(lvi, mob);
 
                 if (tboxMainListFilter.Text.Length > 0)
                 {
@@ -7215,18 +7250,7 @@ namespace BZEditor
                 int vNum = int.Parse(lvi.Tag.ToString());
                 Mob mob = ZoneDm.Mobs[vNum, 0];
                 if (mob == null) continue;
-                if (mob.Flags.Contains("f0") ||
-                    mob.Flags.Contains("v0") || mob.Flags.Contains("w0") ||
-                    mob.Flags.Contains("i0") || mob.Flags.Contains("j0") || mob.Flags.Contains("k0") ||
-                    mob.Flags.Contains("d1") || mob.Flags.Contains("e1") || mob.Flags.Contains("f1") ||
-                    mob.Flags.Contains("g1"))
-                    lvi.BackColor = Color.FromArgb(255, 115, 115);
-                else if (mob.SpecialBitvector.Contains("y0"))
-                    lvi.BackColor = Color.FromArgb(115, 255, 115);
-                else if (mob.SpecialBitvector.Contains("i3"))
-                    lvi.BackColor = Color.FromArgb(115, 115, 255);
-                else if (mob.TriggersList.Count > 0)
-                    lvi.BackColor = Color.FromArgb(255, 250, 115);
+                ColorizeMobItem(lvi, mob);
             }
             lvMainList.EndUpdate();
         }
@@ -7257,15 +7281,63 @@ namespace BZEditor
                     new ListViewItem(new[] { skill.Percent.ToString(), BasesDm.GetSkillNameByNum(skill.VNum) }) { Tag = skill.VNum };
                 lvMobSkills.Items.Add(lvi);
             }
+            // Issue #16: group the available skills by category (combat/weapon/peaceful/craft)
+            // the same way char skills are grouped, so the long list is easier to scan.
+            SetupMobSkillGroups(lvAvailMobSkills);
             foreach (DataRow dr in BasesDm.MobSkills.Rows)
             {
                 MobSkill skill = mob.Skills.Get(Convert.ToInt32(dr["val"]));
                 if (skill != null) continue;
-                ListViewItem lvi = new ListViewItem { Text = dr["desc"].ToString(), Tag = dr["val"].ToString() };
+                string name = dr["desc"].ToString();
+                ListViewItem lvi = new ListViewItem { Text = name, Tag = dr["val"].ToString() };
+                lvi.Group = EnsureListGroup(lvAvailMobSkills, MobSkillCategory(name));
                 lvAvailMobSkills.Items.Add(lvi);
             }
             lvMobSkills.EndUpdate();
             lvAvailMobSkills.EndUpdate();
+        }
+
+        // Skill name -> category ("Боевые"/"Оружейные"/"Мирные"/"Крафт"), taken from the
+        // grouped char-skills reference table; skills not listed there fall into "Прочее".
+        private Dictionary<string, string> _skillCategoryByName;
+
+        private string MobSkillCategory(string skillName)
+        {
+            if (_skillCategoryByName == null)
+            {
+                _skillCategoryByName = new Dictionary<string, string>();
+                foreach (DataRow dr in BasesDm.CharSkills.Rows)
+                {
+                    string name = dr["desc"].ToString();
+                    if (!_skillCategoryByName.ContainsKey(name))
+                        _skillCategoryByName[name] = dr["group"].ToString();
+                }
+            }
+            string cat;
+            return _skillCategoryByName.TryGetValue(skillName, out cat) ? cat : "Прочее";
+        }
+
+        /// <summary>Clears the list's groups and re-adds the skill categories in a stable order.</summary>
+        private void SetupMobSkillGroups(ListView lv)
+        {
+            lv.Groups.Clear();
+            var seen = new HashSet<string>();
+            foreach (DataRow dr in BasesDm.CharSkills.Rows)
+            {
+                string g = dr["group"].ToString();
+                if (seen.Add(g))
+                    lv.Groups.Add(new ListViewGroup(g, g));
+            }
+        }
+
+        /// <summary>Returns the list's group with this name, creating it (e.g. "Прочее") if absent.</summary>
+        private static ListViewGroup EnsureListGroup(ListView lv, string name)
+        {
+            foreach (ListViewGroup g in lv.Groups)
+                if (g.Name == name) return g;
+            var ng = new ListViewGroup(name, name);
+            lv.Groups.Add(ng);
+            return ng;
         }
 
         public void RefreshMobSpellsList(Mob mob)
@@ -7282,11 +7354,15 @@ namespace BZEditor
             if (lvMobAvailSpells.Items.Count == 0)
             {
                 lvMobAvailSpells.BeginUpdate();
+                // Issue #15: group the available mob spells by magic school (taken from the
+                // grouped spell reference table) so the long list is easier to scan.
+                lvMobAvailSpells.Groups.Clear();
                 foreach (DataRow dr in BasesDm.MobSpells.Rows)
                 {
                     /*MobSpell spell = mob.Spells.Get(Convert.ToInt32(dr["val"]));
                     if (spell != null) continue;*/
                     ListViewItem lvi = new ListViewItem { Text = dr["desc"].ToString(), Tag = dr["val"].ToString() };
+                    lvi.Group = EnsureListGroup(lvMobAvailSpells, dr["group"].ToString());
                     lvMobAvailSpells.Items.Add(lvi);
                 }
                 lvMobAvailSpells.EndUpdate();
@@ -7295,7 +7371,29 @@ namespace BZEditor
 
         public void RefreshMobFeatsList(Mob mob)
         {
+            // Issue #17: show the engine's feat descriptions as hover tooltips.
+            tplMobFeats.SetTooltips(GetFeatDescriptions());
             tplMobFeats.SetData(mob.Feats, BasesDm.MobFeatures);
+        }
+
+        // Feat id -> engine help description (issue #17), loaded once from the
+        // feat-descriptions reference table; paragraph breaks are stored as the two
+        // characters "\n" in the .bb file and restored to real line breaks here.
+        private Dictionary<string, string> _featDescriptions;
+
+        private Dictionary<string, string> GetFeatDescriptions()
+        {
+            if (_featDescriptions == null)
+            {
+                _featDescriptions = new Dictionary<string, string>();
+                foreach (DataRow dr in BasesDm.FeatDescriptions.Rows)
+                {
+                    string id = dr["val"].ToString();
+                    if (!_featDescriptions.ContainsKey(id))
+                        _featDescriptions[id] = dr["desc"].ToString().Replace("\\n", "\r\n");
+                }
+            }
+            return _featDescriptions;
         }
 
         public void RefreshMobRolesList(Mob mob)

@@ -28,6 +28,7 @@ namespace BZEditor
         private string dataS = "";
         private ListItemDescCollection iDescColl = new ListItemDescCollection();
         private bool iGrouped;
+        private Dictionary<string, string> iTooltips;
         public bool MultiRoomsMode;
 
         #region Get/Set
@@ -83,6 +84,18 @@ namespace BZEditor
                                                                                            22;
         }
 
+        /// <summary>
+        /// Supplies per-item hover tooltips keyed by the item's value (its Tag). Enables
+        /// item tooltips on both panels; call before <see cref="SetData(string, DataTable)"/>.
+        /// Used for feat descriptions (issue #17).
+        /// </summary>
+        public void SetTooltips(Dictionary<string, string> tooltipsByVal)
+        {
+            iTooltips = tooltipsByVal;
+            lvLeft.ShowItemToolTips = true;
+            lvRight.ShowItemToolTips = true;
+        }
+
         public void SetData(string data, DataTable availableData)
         {
             dataIsString = true;
@@ -130,6 +143,13 @@ namespace BZEditor
             }
 
             lvi.Tag = val;
+
+            if (iTooltips != null)
+            {
+                string tip;
+                if (iTooltips.TryGetValue(val, out tip))
+                    lvi.ToolTipText = tip;
+            }
 
             bool result = dataIsString ? dataS.Contains(val) : dataA.Contains(Convert.ToInt32(val));
             if (result)

@@ -24,7 +24,7 @@ namespace BZEditor
             new[]
                 {
                     "action", "extraeffect", "wear", "mob_affect", "mob_special_bitvector", "affect", "feats", "bonus",
-                    "notake", "nouse", "char_skills", "mob_role"
+                    "notake", "nouse", "char_skills", "mob_role", "spells_mob"
                 };
 
         private readonly string path;
@@ -48,7 +48,8 @@ namespace BZEditor
                                                            "sectortype", "shop_bitvector", "shop_race_bitvector",
                                                            "trigger_bitvector_mob",
                                                            "trigger_bitvector_obj", "trigger_bitvector_wld",
-                                                           "trigger_type", "spells_mob", "skills_mob", "spells"
+                                                           "trigger_type", "skills_mob", "spells",
+                                                           "feat_descriptions"
                                                        };
 
         public DataSet Ds;
@@ -172,6 +173,8 @@ namespace BZEditor
         public DataTable ZonRepop => Ds.Tables["zon_repop"];
 
         public DataTable MobFeatures => Ds.Tables["feats"];
+
+        public DataTable FeatDescriptions => Ds.Tables["feat_descriptions"];
 
         #endregion
 

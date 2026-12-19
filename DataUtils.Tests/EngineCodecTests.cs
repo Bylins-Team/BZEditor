@@ -48,5 +48,26 @@ namespace DataUtils.Tests
             Assert.That(EngineCodec.DecodeAsciiFlags(""), Is.Empty);
             Assert.That(EngineCodec.DecodeAsciiFlags(null), Is.Empty);
         }
+
+        [Test]
+        public void RoomFlag_NoMapper_WritesNewName_ReadsLegacy()
+        {
+            // mud#4349 renamed room flag bit 42 kMoMapper -> kNoMapper.
+            string bit42 = EngineCodec.EncodeAsciiFlags(new[] { 42 });
+
+            // Saving writes the post-rename name.
+            var names = EngineCodec.FlagsToNames(bit42, EngineDictionaries.RoomFlags);
+            Assert.That(names, Does.Contain("kNoMapper"));
+            Assert.That(names, Does.Not.Contain("kMoMapper"));
+
+            // The new name loads.
+            Assert.That(EngineCodec.NamesToFlags(new[] { "kNoMapper" }, EngineDictionaries.RoomFlags),
+                        Is.EqualTo(bit42));
+
+            // A pre-rename world that still says kMoMapper keeps the flag.
+            Assert.That(EngineCodec.NamesToFlags(new[] { "kMoMapper" }, EngineDictionaries.RoomFlags,
+                                                 EngineDictionaries.LegacyRoomFlags),
+                        Is.EqualTo(bit42));
+        }
     }
 }

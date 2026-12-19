@@ -122,7 +122,8 @@ namespace DataUtils.YamlMappers
             room.Description.Main = yaml.Description ?? "";
 
             // Flags from engine names back to asciiflag string
-            room.Flags = EngineCodec.NamesToFlags(yaml.Flags, EngineDictionaries.RoomFlags);
+            room.Flags = EngineCodec.NamesToFlags(yaml.Flags, EngineDictionaries.RoomFlags,
+                                                  EngineDictionaries.LegacyRoomFlags);
 
             // Exits from list
             if (yaml.Exits != null)
